@@ -102,11 +102,19 @@ function snapshotTest(
       throw new Error('Could not determine test file path');
     }
 
-    const {displayName, fileSlug, group} = parseSnapshotDetails(
-      currentTestName ?? '',
-      name
-    );
+    const {
+      displayName: rawDisplayName,
+      fileSlug: rawFileSlug,
+      group,
+    } = parseSnapshotDetails(currentTestName ?? '', name);
 
+    const viewportSuffix = resolved ? `@${resolved.label}` : '';
+    const displayName = viewportSuffix
+      ? rawDisplayName.replace(new RegExp(`\\s*${viewportSuffix}$`), '')
+      : rawDisplayName;
+    const fileSlug = viewportSuffix
+      ? rawFileSlug.replace(new RegExp(`${viewportSuffix}$`, 'i'), '')
+      : rawFileSlug;
     const finalFileSlug = resolved ? `${fileSlug}-${resolved.label}` : fileSlug;
 
     const finalMetadata = resolved
