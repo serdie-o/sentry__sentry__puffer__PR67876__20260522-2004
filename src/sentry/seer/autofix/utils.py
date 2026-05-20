@@ -803,9 +803,6 @@ def update_seer_project_settings(project: Project, data: SeerProjectSettingsUpda
     options_to_set, options_to_delete = _get_seer_project_options_to_update(data)
 
     with transaction.atomic(using=router.db_for_write(ProjectOption)):
-        # Lock project rows to serialize concurrent writes.
-        Project.objects.select_for_update().filter(id=project.id).first()
-
         for key in options_to_delete:
             project.delete_option(key)
         for key, value in options_to_set.items():
