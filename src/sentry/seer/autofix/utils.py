@@ -826,9 +826,6 @@ def bulk_update_seer_project_settings(
     project_ids = [p.id for p in projects]
 
     with transaction.atomic(using=router.db_for_write(ProjectOption)):
-        # Lock project rows to serialize concurrent writes.
-        list(Project.objects.select_for_update().filter(id__in=project_ids).order_by("id"))
-
         if options_to_delete:
             # Use _raw_delete to skip per-row post_delete signals that each trigger reload_cache.
             # For efficiency, we reload once per project after the transaction instead.
