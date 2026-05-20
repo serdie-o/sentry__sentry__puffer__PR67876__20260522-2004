@@ -121,6 +121,48 @@ describe('getLogsSeerLocationQuery', () => {
     ]);
   });
 
+  it('clears stale aggregate params when switching to samples mode', () => {
+    const {query} = getLogsSeerLocationQuery({
+      currentLocationQuery: {
+        logsAggregateSortBys: ['-count(message)'],
+        aggregateField: [
+          JSON.stringify({chartType: ChartType.BAR, yAxes: ['count(message)']}),
+        ],
+      },
+      currentAggregateFields: [new VisualizeFunction('count(message)')],
+      pageDatetime,
+      result: seerResult({
+        query: 'severity:error',
+        sort: '-timestamp',
+        mode: 'logs',
+      }),
+    });
+
+    expect(query.mode).toBe(Mode.SAMPLES);
+    expect(query.logsSortBys).toEqual(['-timestamp']);
+    expect(query.logsAggregateSortBys).toBeUndefined();
+    expect(query.aggregateField).toBeUndefined();
+  });
+
+  it('clears stale samples sort when switching to aggregate mode', () => {
+    const {query} = getLogsSeerLocationQuery({
+      currentLocationQuery: {
+        logsSortBys: ['-timestamp'],
+      },
+      currentAggregateFields: [new VisualizeFunction('count(message)')],
+      pageDatetime,
+      result: seerResult({
+        mode: 'aggregates',
+        sort: '-count(message)',
+        visualizations: [{chartType: ChartType.BAR, yAxes: ['count(message)']}],
+      }),
+    });
+
+    expect(query.mode).toBe(Mode.AGGREGATE);
+    expect(query.logsAggregateSortBys).toEqual(['-count(message)']);
+    expect(query.logsSortBys).toBeUndefined();
+  });
+
   it('preserves the current aggregate visualization when Seer omits one', () => {
     const {query} = getLogsSeerLocationQuery({
       currentLocationQuery: {},
