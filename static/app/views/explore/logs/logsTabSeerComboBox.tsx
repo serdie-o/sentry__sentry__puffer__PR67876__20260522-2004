@@ -4,6 +4,7 @@ import type {Location} from 'history';
 
 import {useAnalyticsArea} from 'sentry/components/analyticsArea';
 import {usePageFilters} from 'sentry/components/pageFilters/usePageFilters';
+import {useAiQueryContext} from 'sentry/components/searchQueryBuilder/askSeerCombobox/aiQueryContext';
 import {AskSeerPollingComboBox} from 'sentry/components/searchQueryBuilder/askSeerCombobox/askSeerPollingComboBox';
 import type {AskSeerSearchQuery} from 'sentry/components/searchQueryBuilder/askSeerCombobox/types';
 import {useSearchQueryBuilder} from 'sentry/components/searchQueryBuilder/context';
@@ -220,6 +221,7 @@ export function LogsTabSeerComboBox() {
   const organization = useOrganization();
   const queryParams = useQueryParams();
   const analyticsArea = useAnalyticsArea();
+  const {setRunId} = useAiQueryContext();
   const {
     currentInputValueRef,
     query,
@@ -299,7 +301,7 @@ export function LogsTabSeerComboBox() {
   });
 
   const applySeerSearchQuery = useCallback(
-    (result: AskSeerSearchQuery) => {
+    (result: AskSeerSearchQuery, runId?: number) => {
       if (!result) return;
       const locationQuery = getLogsSeerLocationQuery({
         result,
@@ -336,6 +338,10 @@ export function LogsTabSeerComboBox() {
         visualize_count: visualizeCount,
       });
 
+      if (runId !== undefined) {
+        setRunId(runId);
+      }
+
       // Single navigation with all params (matches Trace Explorer pattern)
       navigate(
         {...location, query: locationQuery.query},
@@ -350,6 +356,7 @@ export function LogsTabSeerComboBox() {
       organization,
       pageFilters.selection,
       queryParams.aggregateFields,
+      setRunId,
     ]
   );
 
