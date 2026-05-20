@@ -1,5 +1,4 @@
 import {Fragment, PureComponent} from 'react';
-import {useTheme} from '@emotion/react';
 import styled from '@emotion/styled';
 import {FocusScope} from '@react-aria/focus';
 import {AnimatePresence} from 'framer-motion';
@@ -90,8 +89,6 @@ export function SaveAsDropdown({
   const {isOpen, triggerProps, overlayProps, arrowProps} = useOverlay({
     position: 'bottom',
   });
-  const theme = useTheme();
-
   return (
     <div>
       <Button
@@ -105,7 +102,7 @@ export function SaveAsDropdown({
       </Button>
       <AnimatePresence>
         {isOpen && (
-          <PositionWrapper zIndex={theme.zIndex.dropdown} {...overlayProps}>
+          <PositionWrapper {...overlayProps}>
             <StyledOverlay arrowProps={arrowProps} animated>
               <FocusScope contain restoreFocus autoFocus>
                 <form onSubmit={modifiedHandleCreateQuery}>

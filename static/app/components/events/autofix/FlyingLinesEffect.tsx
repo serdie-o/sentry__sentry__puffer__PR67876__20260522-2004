@@ -137,7 +137,6 @@ const FlyingLinesContainer = styled('div')`
   width: 50px;
   height: 50px;
   transform: translate(-50%, -50%);
-  z-index: ${p => p.theme.zIndex.tooltip};
   opacity: 0.5;
   pointer-events: none;
 

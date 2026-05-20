@@ -664,7 +664,6 @@ export function AutofixHighlightPopup(props: Props) {
 }
 
 const Wrapper = styled(motion.div)<{isFocused?: boolean}>`
-  z-index: ${p => (p.isFocused ? p.theme.zIndex.tooltip + 1 : p.theme.zIndex.tooltip)};
   display: flex;
   flex-direction: column;
   align-items: flex-start;

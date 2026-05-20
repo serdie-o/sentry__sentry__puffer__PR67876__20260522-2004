@@ -229,7 +229,6 @@ const ThoughtsOverlay = styled('div')`
   border: 1px solid ${p => p.theme.tokens.border.primary};
   border-radius: ${p => p.theme.radius.md};
   box-shadow: ${p => p.theme.shadow.high};
-  z-index: ${p => p.theme.zIndex.tooltip};
   display: flex;
   flex-direction: column;
   max-height: calc(100vh - 18rem);
