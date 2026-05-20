@@ -109,9 +109,7 @@ function snapshotTest(
     } = parseSnapshotDetails(currentTestName ?? '', name);
 
     const viewportSuffix = resolved ? `@${resolved.label}` : '';
-    const displayName = viewportSuffix
-      ? rawDisplayName.replace(new RegExp(`\\s*${viewportSuffix}$`), '')
-      : rawDisplayName;
+    const displayName = rawDisplayName;
     const fileSlug = viewportSuffix
       ? rawFileSlug.replace(new RegExp(`${viewportSuffix}$`, 'i'), '')
       : rawFileSlug;
