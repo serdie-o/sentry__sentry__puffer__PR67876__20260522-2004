@@ -25,7 +25,6 @@ from sentry.seer.autofix.utils import (
     CodingAgentStatus,
     add_seer_project_repos,
     bulk_read_preferences_from_sentry_db,
-    bulk_update_seer_project_settings,
     bulk_write_preferences_to_sentry_db,
     clear_preference_automation_handoff,
     deduplicate_repositories,
@@ -1040,9 +1039,19 @@ class TestClearPreferenceAutomationHandoff(TestCase):
         assert self.project.get_option("sentry:seer_automation_handoff_point") is None
         assert self.project.get_option("sentry:seer_automation_handoff_target") is None
         assert self.project.get_option("sentry:seer_automation_handoff_integration_id") is None
-        assert self.project.get_option("sentry:seer_automation_handoff_auto_create_pr") is False
 
-    def test_clears_all_four_handoff_options(self) -> None:
+    def test_clears_handoff_options(self) -> None:
+        self.project.update_option("sentry:seer_automation_handoff_point", "root_cause")
+        self.project.update_option(
+            "sentry:seer_automation_handoff_target", "cursor_background_agent"
+        )
+        self.project.update_option("sentry:seer_automation_handoff_integration_id", 42)
+
+        clear_preference_automation_handoff(self.project)
+
+        self._assert_handoff_options_cleared()
+
+    def test_preserves_auto_create_pr(self) -> None:
         self.project.update_option("sentry:seer_automation_handoff_point", "root_cause")
         self.project.update_option(
             "sentry:seer_automation_handoff_target", "cursor_background_agent"
@@ -1053,6 +1062,7 @@ class TestClearPreferenceAutomationHandoff(TestCase):
         clear_preference_automation_handoff(self.project)
 
         self._assert_handoff_options_cleared()
+        assert self.project.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
 
     def test_preserves_unrelated_preference_fields(self) -> None:
         self.project.update_option("sentry:seer_automation_handoff_point", "root_cause")
@@ -1609,50 +1619,55 @@ class TestExtractApiErrorMessage:
 class TestUpdateSeerProjectSettings(TestCase):
     def setUp(self) -> None:
         super().setUp()
-        self.project = self.create_project(organization=self.organization)
+        self.project1 = self.create_project(organization=self.organization)
+        self.project2 = self.create_project(organization=self.organization)
+
+    def test_empty_projects(self) -> None:
+        """Empty project list should be a no-op without errors."""
+        update_seer_project_settings([], {"scannerAutomation": False})
 
     def test_agent_seer_clears_handoff_options(self) -> None:
         """Setting agent=seer should delete all handoff-related project options."""
-        self.project.update_option(
+        self.project1.update_option(
             "sentry:seer_automation_handoff_target",
             CodingAgentProviderType.CURSOR_BACKGROUND_AGENT,
         )
-        self.project.update_option(
+        self.project1.update_option(
             "sentry:seer_automation_handoff_point", AutofixHandoffPoint.ROOT_CAUSE
         )
-        self.project.update_option("sentry:seer_automation_handoff_integration_id", 42)
+        self.project1.update_option("sentry:seer_automation_handoff_integration_id", 42)
 
-        update_seer_project_settings(self.project, {"agent": AutomationCodingAgent.SEER})
+        update_seer_project_settings([self.project1], {"agent": AutomationCodingAgent.SEER})
 
-        assert self.project.get_option("sentry:seer_automation_handoff_target") is None
-        assert self.project.get_option("sentry:seer_automation_handoff_point") is None
-        assert self.project.get_option("sentry:seer_automation_handoff_integration_id") is None
+        assert self.project1.get_option("sentry:seer_automation_handoff_target") is None
+        assert self.project1.get_option("sentry:seer_automation_handoff_point") is None
+        assert self.project1.get_option("sentry:seer_automation_handoff_integration_id") is None
 
     def test_agent_external_sets_handoff_options(self) -> None:
         """Setting agent=cursor with integrationId should set handoff target, point, and integration ID."""
         update_seer_project_settings(
-            self.project, {"agent": AutomationCodingAgent.CURSOR, "integrationId": 99}
+            [self.project1], {"agent": AutomationCodingAgent.CURSOR, "integrationId": 99}
         )
 
         assert (
-            self.project.get_option("sentry:seer_automation_handoff_target")
+            self.project1.get_option("sentry:seer_automation_handoff_target")
             == CodingAgentProviderType.CURSOR_BACKGROUND_AGENT
         )
         assert (
-            self.project.get_option("sentry:seer_automation_handoff_point")
+            self.project1.get_option("sentry:seer_automation_handoff_point")
             == AutofixHandoffPoint.ROOT_CAUSE
         )
-        assert self.project.get_option("sentry:seer_automation_handoff_integration_id") == 99
+        assert self.project1.get_option("sentry:seer_automation_handoff_integration_id") == 99
 
     def test_agent_external_requires_integration_id(self) -> None:
         """Setting an external agent without integrationId should raise ValueError."""
         with pytest.raises(ValueError):
-            update_seer_project_settings(self.project, {"agent": AutomationCodingAgent.CURSOR})
+            update_seer_project_settings([self.project1], {"agent": AutomationCodingAgent.CURSOR})
 
     def test_agent_external_with_open_pr_sets_auto_create_pr(self) -> None:
         """External agent + stoppingPoint=open_pr should set auto_create_pr=True."""
         update_seer_project_settings(
-            self.project,
+            [self.project1],
             {
                 "agent": AutomationCodingAgent.CURSOR,
                 "integrationId": 99,
@@ -1660,12 +1675,12 @@ class TestUpdateSeerProjectSettings(TestCase):
             },
         )
 
-        assert self.project.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
+        assert self.project1.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
 
     def test_agent_external_with_non_open_pr_does_not_set_auto_create_pr(self) -> None:
         """External agent + stoppingPoint!=open_pr should not set auto_create_pr."""
         update_seer_project_settings(
-            self.project,
+            [self.project1],
             {
                 "agent": AutomationCodingAgent.CURSOR,
                 "integrationId": 99,
@@ -1673,115 +1688,170 @@ class TestUpdateSeerProjectSettings(TestCase):
             },
         )
 
-        assert self.project.get_option("sentry:seer_automation_handoff_auto_create_pr") is False
+        assert self.project1.get_option("sentry:seer_automation_handoff_auto_create_pr") is False
 
     def test_stopping_point_off_sets_tuning_off(self) -> None:
         """stoppingPoint=off should set tuning to OFF and preserve stopping point and auto_create_pr."""
-        self.project.update_option(
+        self.project1.update_option(
             "sentry:autofix_automation_tuning", AutofixAutomationTuningSettings.MEDIUM
         )
-        self.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
-        self.project.update_option("sentry:seer_automation_handoff_auto_create_pr", True)
+        self.project1.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
+        self.project1.update_option("sentry:seer_automation_handoff_auto_create_pr", True)
 
-        update_seer_project_settings(self.project, {"stoppingPoint": "off"})
+        update_seer_project_settings([self.project1], {"stoppingPoint": "off"})
 
         assert (
-            self.project.get_option("sentry:autofix_automation_tuning")
+            self.project1.get_option("sentry:autofix_automation_tuning")
             == AutofixAutomationTuningSettings.OFF
         )
-        assert self.project.get_option("sentry:seer_automated_run_stopping_point") == "open_pr"
-        assert self.project.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
+        assert self.project1.get_option("sentry:seer_automated_run_stopping_point") == "open_pr"
+        assert self.project1.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
 
     def test_stopping_point_sets_tuning_medium_and_stores_value(self) -> None:
         """A non-off stoppingPoint should set tuning to MEDIUM and store the value."""
         update_seer_project_settings(
-            self.project, {"stoppingPoint": AutofixStoppingPoint.ROOT_CAUSE}
+            [self.project1], {"stoppingPoint": AutofixStoppingPoint.ROOT_CAUSE}
         )
 
         assert (
-            self.project.get_option("sentry:autofix_automation_tuning")
+            self.project1.get_option("sentry:autofix_automation_tuning")
             == AutofixAutomationTuningSettings.MEDIUM
         )
         assert (
-            self.project.get_option("sentry:seer_automated_run_stopping_point")
+            self.project1.get_option("sentry:seer_automated_run_stopping_point")
             == AutofixStoppingPoint.ROOT_CAUSE
         )
 
-    def test_stopping_point_omitted_preserves_existing_options(self) -> None:
-        """Omitting stoppingPoint from data should leave tuning, stopping point, and auto_create_pr unchanged."""
-        self.project.update_option(
-            "sentry:autofix_automation_tuning", AutofixAutomationTuningSettings.MEDIUM
-        )
-        self.project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
-        self.project.update_option("sentry:seer_automation_handoff_auto_create_pr", True)
-
-        update_seer_project_settings(self.project, {"scannerAutomation": False})
-
-        assert (
-            self.project.get_option("sentry:autofix_automation_tuning")
-            == AutofixAutomationTuningSettings.MEDIUM
-        )
-        assert self.project.get_option("sentry:seer_automated_run_stopping_point") == "open_pr"
-        assert self.project.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
-
     def test_stopping_point_non_open_pr_clears_auto_create_pr(self) -> None:
         """Changing stoppingPoint away from open_pr should clear auto_create_pr."""
-        self.project.update_option("sentry:seer_automation_handoff_auto_create_pr", True)
-        self.project.update_option(
+        self.project1.update_option("sentry:seer_automation_handoff_auto_create_pr", True)
+        self.project1.update_option(
             "sentry:seer_automation_handoff_target",
             CodingAgentProviderType.CURSOR_BACKGROUND_AGENT,
         )
 
         update_seer_project_settings(
-            self.project, {"stoppingPoint": AutofixStoppingPoint.CODE_CHANGES}
+            [self.project1], {"stoppingPoint": AutofixStoppingPoint.CODE_CHANGES}
         )
 
-        assert self.project.get_option("sentry:seer_automation_handoff_auto_create_pr") is False
+        assert self.project1.get_option("sentry:seer_automation_handoff_auto_create_pr") is False
         assert not ProjectOption.objects.filter(
-            project=self.project, key="sentry:seer_automation_handoff_auto_create_pr"
+            project=self.project1, key="sentry:seer_automation_handoff_auto_create_pr"
         ).exists()
 
     def test_stopping_point_open_pr_sets_auto_create_pr(self) -> None:
         """stoppingPoint=open_pr should set auto_create_pr, even if no handoff is configured."""
-        update_seer_project_settings(self.project, {"stoppingPoint": AutofixStoppingPoint.OPEN_PR})
+        update_seer_project_settings(
+            [self.project1], {"stoppingPoint": AutofixStoppingPoint.OPEN_PR}
+        )
 
-        assert self.project.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
+        assert self.project1.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
+
+    def test_stopping_point_omitted_preserves_existing_options(self) -> None:
+        """Omitting stoppingPoint from data should leave tuning, stopping point, and auto_create_pr unchanged."""
+        self.project1.update_option(
+            "sentry:autofix_automation_tuning", AutofixAutomationTuningSettings.MEDIUM
+        )
+        self.project1.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
+        self.project1.update_option("sentry:seer_automation_handoff_auto_create_pr", True)
+
+        update_seer_project_settings([self.project1], {"scannerAutomation": False})
+
+        assert (
+            self.project1.get_option("sentry:autofix_automation_tuning")
+            == AutofixAutomationTuningSettings.MEDIUM
+        )
+        assert self.project1.get_option("sentry:seer_automated_run_stopping_point") == "open_pr"
+        assert self.project1.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
 
     def test_scanner_automation_false(self) -> None:
         """scannerAutomation=false should update the project option."""
-        update_seer_project_settings(self.project, {"scannerAutomation": False})
+        update_seer_project_settings([self.project1], {"scannerAutomation": False})
 
-        assert self.project.get_option("sentry:seer_scanner_automation") is False
+        assert self.project1.get_option("sentry:seer_scanner_automation") is False
 
-    def test_deletes_option_when_value_is_default(self) -> None:
+    def test_upserts_existing_options(self) -> None:
+        """Existing options should be overwritten, not duplicated."""
+        self.project1.update_option("sentry:seer_scanner_automation", True)
+
+        update_seer_project_settings([self.project1], {"scannerAutomation": False})
+
+        assert self.project1.get_option("sentry:seer_scanner_automation") is False
+        assert (
+            ProjectOption.objects.filter(
+                project=self.project1, key="sentry:seer_scanner_automation"
+            ).count()
+            == 1
+        )
+
+    def test_clears_option_when_value_is_default(self) -> None:
         """Setting a value equal to its registered default should delete the ProjectOption row."""
-        self.project.update_option("sentry:seer_scanner_automation", False)
-        assert ProjectOption.objects.filter(
-            project=self.project, key="sentry:seer_scanner_automation"
-        ).exists()
+        self.project1.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
 
-        update_seer_project_settings(self.project, {"scannerAutomation": True})
+        update_seer_project_settings(
+            [self.project1],
+            {"stoppingPoint": AutofixStoppingPoint(SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT)},
+        )
 
+        assert (
+            self.project1.get_option("sentry:seer_automated_run_stopping_point")
+            == SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT
+        )
         assert not ProjectOption.objects.filter(
-            project=self.project, key="sentry:seer_scanner_automation"
+            project=self.project1, key="sentry:seer_automated_run_stopping_point"
         ).exists()
 
+    def test_mixed_sets_and_clears_options(self) -> None:
+        """Test that sets new options and deletes existing ones."""
+        self.project1.update_option(
+            "sentry:seer_automation_handoff_target",
+            CodingAgentProviderType.CURSOR_BACKGROUND_AGENT,
+        )
+        self.project1.update_option(
+            "sentry:seer_automation_handoff_point", AutofixHandoffPoint.ROOT_CAUSE
+        )
+        self.project1.update_option("sentry:seer_automation_handoff_integration_id", 42)
 
-class TestBulkUpdateSeerProjectSettings(TestCase):
-    def setUp(self) -> None:
-        super().setUp()
-        self.project_a = self.create_project(organization=self.organization)
-        self.project_b = self.create_project(organization=self.organization)
-        self.projects = [self.project_a, self.project_b]
+        update_seer_project_settings(
+            [self.project1],
+            {"agent": AutomationCodingAgent.SEER, "scannerAutomation": False},
+        )
 
-    def test_empty_projects(self) -> None:
-        """Empty project list should be a no-op without errors."""
-        bulk_update_seer_project_settings([], {"scannerAutomation": False})
+        assert self.project1.get_option("sentry:seer_automation_handoff_target") is None
+        assert self.project1.get_option("sentry:seer_automation_handoff_point") is None
+        assert self.project1.get_option("sentry:seer_automation_handoff_integration_id") is None
+        assert self.project1.get_option("sentry:seer_scanner_automation") is False
 
-    def test_sets_options(self) -> None:
-        """All provided settings fields should be applied to every project."""
-        bulk_update_seer_project_settings(
-            self.projects,
+    def test_does_not_modify_excluded_projects(self) -> None:
+        """Projects not included in the update list should be completely unaffected."""
+        self.project1.update_option(
+            "sentry:seer_automated_run_stopping_point", AutofixStoppingPoint.OPEN_PR
+        )
+        self.project2.update_option(
+            "sentry:seer_automated_run_stopping_point", AutofixStoppingPoint.OPEN_PR
+        )
+
+        update_seer_project_settings(
+            [self.project1],
+            {
+                "stoppingPoint": AutofixStoppingPoint.CODE_CHANGES,
+                "agent": AutomationCodingAgent.SEER,
+            },
+        )
+
+        assert (
+            self.project1.get_option("sentry:seer_automated_run_stopping_point")
+            == AutofixStoppingPoint.CODE_CHANGES
+        )
+        assert (
+            self.project2.get_option("sentry:seer_automated_run_stopping_point")
+            == AutofixStoppingPoint.OPEN_PR
+        )
+
+    def test_bulk_sets_options(self) -> None:
+        """The provided settings fields should be applied to every project."""
+        update_seer_project_settings(
+            [self.project1, self.project2],
             {
                 "agent": AutomationCodingAgent.CURSOR,
                 "integrationId": 99,
@@ -1790,7 +1860,7 @@ class TestBulkUpdateSeerProjectSettings(TestCase):
             },
         )
 
-        for project in self.projects:
+        for project in [self.project1, self.project2]:
             assert (
                 project.get_option("sentry:seer_automation_handoff_target")
                 == AutomationCodingAgent.CURSOR
@@ -1811,102 +1881,9 @@ class TestBulkUpdateSeerProjectSettings(TestCase):
             assert project.get_option("sentry:seer_automation_handoff_auto_create_pr") is True
             assert project.get_option("sentry:seer_scanner_automation") is False
 
-    def test_agent_seer_clears_handoff_options(self) -> None:
-        """Switching to seer agent should delete handoff options across all projects."""
-        for project in self.projects:
-            project.update_option(
-                "sentry:seer_automation_handoff_target",
-                CodingAgentProviderType.CURSOR_BACKGROUND_AGENT,
-            )
-            project.update_option(
-                "sentry:seer_automation_handoff_point", AutofixHandoffPoint.ROOT_CAUSE
-            )
-            project.update_option("sentry:seer_automation_handoff_integration_id", 42)
-
-        bulk_update_seer_project_settings(self.projects, {"agent": AutomationCodingAgent.SEER})
-
-        for project in self.projects:
-            assert project.get_option("sentry:seer_automation_handoff_target") is None
-            assert project.get_option("sentry:seer_automation_handoff_point") is None
-            assert project.get_option("sentry:seer_automation_handoff_integration_id") is None
-
-    def test_upserts_existing_options(self) -> None:
-        """Existing options should be overwritten, not duplicated."""
-        for project in self.projects:
-            project.update_option("sentry:seer_scanner_automation", True)
-
-        bulk_update_seer_project_settings(self.projects, {"scannerAutomation": False})
-
-        for project in self.projects:
-            assert project.get_option("sentry:seer_scanner_automation") is False
-            assert (
-                ProjectOption.objects.filter(
-                    project=project, key="sentry:seer_scanner_automation"
-                ).count()
-                == 1
-            )
-
-    def test_clears_option_when_value_is_default(self) -> None:
-        """Setting a value equal to its registered default should delete the ProjectOption row."""
-        for project in self.projects:
-            project.update_option("sentry:seer_automated_run_stopping_point", "open_pr")
-
-        bulk_update_seer_project_settings(
-            self.projects,
-            {"stoppingPoint": AutofixStoppingPoint(SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT)},
-        )
-
-        for project in self.projects:
-            assert (
-                project.get_option("sentry:seer_automated_run_stopping_point")
-                == SEER_AUTOMATED_RUN_STOPPING_POINT_DEFAULT
-            )
-            assert not ProjectOption.objects.filter(
-                project=project, key="sentry:seer_automated_run_stopping_point"
-            ).exists()
-
-    def test_stopping_point_off_sets_tuning_off(self) -> None:
-        """stoppingPoint='off' should set tuning to OFF and preserve existing stopping point."""
-        for project in self.projects:
-            project.update_option(
-                "sentry:seer_automated_run_stopping_point", AutofixStoppingPoint.OPEN_PR
-            )
-            project.update_option("sentry:seer_automation_handoff_auto_create_pr", True)
-
-        bulk_update_seer_project_settings(self.projects, {"stoppingPoint": "off"})
-
-        for project in self.projects:
-            assert (
-                project.get_option("sentry:autofix_automation_tuning")
-                == AutofixAutomationTuningSettings.OFF
-            )
-
-    def test_mixed_sets_and_clears_options(self) -> None:
-        """Test that sets new options and deletes existing ones."""
-        for project in self.projects:
-            project.update_option(
-                "sentry:seer_automation_handoff_target",
-                CodingAgentProviderType.CURSOR_BACKGROUND_AGENT,
-            )
-            project.update_option(
-                "sentry:seer_automation_handoff_point", AutofixHandoffPoint.ROOT_CAUSE
-            )
-            project.update_option("sentry:seer_automation_handoff_integration_id", 42)
-
-        bulk_update_seer_project_settings(
-            self.projects,
-            {"agent": AutomationCodingAgent.SEER, "scannerAutomation": False},
-        )
-
-        for project in self.projects:
-            assert project.get_option("sentry:seer_automation_handoff_target") is None
-            assert project.get_option("sentry:seer_automation_handoff_point") is None
-            assert project.get_option("sentry:seer_automation_handoff_integration_id") is None
-            assert project.get_option("sentry:seer_scanner_automation") is False
-
-    def test_omitted_fields_preserve_existing_options(self) -> None:
-        """Updating one field should not clobber unrelated existing options."""
-        for project in self.projects:
+    def test_bulk_omitted_fields_preserve_existing_options(self) -> None:
+        """Updating one field should not clobber unrelated existing options across multiple projects."""
+        for project in [self.project1, self.project2]:
             project.update_option(
                 "sentry:autofix_automation_tuning", AutofixAutomationTuningSettings.MEDIUM
             )
@@ -1915,9 +1892,9 @@ class TestBulkUpdateSeerProjectSettings(TestCase):
             )
             project.update_option("sentry:seer_automation_handoff_auto_create_pr", True)
 
-        bulk_update_seer_project_settings(self.projects, {"scannerAutomation": False})
+        update_seer_project_settings([self.project1, self.project2], {"scannerAutomation": False})
 
-        for project in self.projects:
+        for project in [self.project1, self.project2]:
             assert (
                 project.get_option("sentry:autofix_automation_tuning")
                 == AutofixAutomationTuningSettings.MEDIUM

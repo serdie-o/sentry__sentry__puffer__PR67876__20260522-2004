@@ -37,7 +37,6 @@ from sentry.seer.autofix.utils import (
     AutofixStoppingPoint,
     AutomationCodingAgent,
     build_automation_handoff,
-    bulk_update_seer_project_settings,
     get_valid_automated_run_stopping_points,
     update_seer_project_settings,
 )
@@ -373,7 +372,7 @@ class ProjectSeerSettingsEndpoint(ProjectEndpoint):
         if not serializer.is_valid():
             return Response(serializer.errors, status=400)
 
-        update_seer_project_settings(project, serializer.validated_data)
+        update_seer_project_settings([project], serializer.validated_data)
 
         self.create_audit_entry(
             request=request,
@@ -455,7 +454,7 @@ class OrganizationSeerProjectSettingsEndpoint(OrganizationEndpoint):
                 return Response({"detail": "Invalid search query"}, status=400)
 
         projects = list(queryset)
-        bulk_update_seer_project_settings(projects, data)
+        update_seer_project_settings(projects, data)
 
         self.create_audit_entry(
             request=request,

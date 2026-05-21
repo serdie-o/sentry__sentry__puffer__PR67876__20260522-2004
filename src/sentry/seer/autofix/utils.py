@@ -584,15 +584,9 @@ def bulk_write_preferences_to_sentry_db(
 
 
 def clear_preference_automation_handoff(project: Project) -> None:
-    """Atomically clear automation_handoff from a project's Seer preferences in Sentry DB."""
-    with transaction.atomic(using=router.db_for_write(ProjectOption)):
-        # Lock project rows to serialize concurrent preference writes.
-        list(Project.objects.select_for_update().filter(id=project.id))
-
-        project.delete_option("sentry:seer_automation_handoff_point")
-        project.delete_option("sentry:seer_automation_handoff_target")
-        project.delete_option("sentry:seer_automation_handoff_integration_id")
-        project.delete_option("sentry:seer_automation_handoff_auto_create_pr")
+    # Set the agent to Seer, which will clear the external agent handoff options:
+    # handoff point, target, and integration id.
+    update_seer_project_settings([project], {"agent": AutomationCodingAgent.SEER})
 
 
 def build_repo_definition_from_project_repo(
@@ -798,21 +792,8 @@ def _get_seer_project_options_to_update(
     return options_to_set, options_to_clear
 
 
-def update_seer_project_settings(project: Project, data: SeerProjectSettingsUpdate) -> None:
-    """Apply high-level Seer settings to a single project."""
-    options_to_set, options_to_delete = _get_seer_project_options_to_update(data)
-
-    with transaction.atomic(using=router.db_for_write(ProjectOption)):
-        for key in options_to_delete:
-            project.delete_option(key)
-        for key, value in options_to_set.items():
-            project.update_option(key, value)
-
-
-def bulk_update_seer_project_settings(
-    projects: list[Project], data: SeerProjectSettingsUpdate
-) -> None:
-    """Apply high-level Seer settings to multiple projects in bulk."""
+def update_seer_project_settings(projects: list[Project], data: SeerProjectSettingsUpdate) -> None:
+    """Apply high-level Seer settings to one or more projects."""
     if not projects:
         return
 
