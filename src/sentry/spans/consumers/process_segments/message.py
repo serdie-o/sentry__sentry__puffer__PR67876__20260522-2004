@@ -2,6 +2,7 @@ import logging
 import types
 import uuid
 from collections.abc import Mapping, Sequence
+from random import random
 from typing import Any
 
 import sentry_sdk
@@ -253,7 +254,7 @@ def _create_models(segment: CompatibleSpan, project: Project) -> None:
 def _detect_performance_problems(
     segment_span: CompatibleSpan, spans: list[CompatibleSpan], project: Project
 ) -> None:
-    if not options.get("spans.process-segments.detect-performance-problems.enable"):
+    if random() >= options.get("spans.process-segments.detect-performance-problems.sample_rate"):
         return
 
     event_data = build_shim_event_data(segment_span, spans)
