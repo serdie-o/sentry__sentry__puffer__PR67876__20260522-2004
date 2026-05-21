@@ -64,6 +64,10 @@ export const Layer = styled(
   isolation: isolate;
 `;
 
+export function useLayerContext(): LayerContextValue {
+  return useContext(LayerContext);
+}
+
 export function usePortalContainer(): HTMLElement | null {
   const {portalOutlet} = useContext(LayerContext);
   return portalOutlet;
