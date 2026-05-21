@@ -332,7 +332,7 @@ export async function openWidgetViewerModal({
     openModal(deps => <Modal {...deps} {...options} />, {
       closeEvents: 'none',
       modalCss,
-      backdrop: {zIndex: 'widgetBuilderDrawer'},
+      backdrop: {},
       onClose,
     });
   } else {
@@ -341,7 +341,7 @@ export async function openWidgetViewerModal({
     openModal(deps => <Modal {...deps} {...options} />, {
       closeEvents: 'none',
       modalCss,
-      backdrop: {zIndex: 'widgetBuilderDrawer'},
+      backdrop: {},
       onClose,
     });
   }
