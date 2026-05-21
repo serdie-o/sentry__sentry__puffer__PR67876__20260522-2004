@@ -69,8 +69,7 @@ export function useLayerContext(): LayerContextValue {
 }
 
 export function usePortalContainer(): HTMLElement | null {
-  const {portalOutlet} = useContext(LayerContext);
-  return portalOutlet;
+  return useLayerContext().portalOutlet;
 }
 
 const PortalOutlet = styled('div')`
